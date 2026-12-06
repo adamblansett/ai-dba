@@ -2,21 +2,21 @@
 
 > Open-source, self-hosted AI database administration platform for slow-query and index tuning, schema migration risk checks, lock and connection diagnostics, replication and backup verification, and storage bloat forecasting.
 
-**Roadmap Stage:** Phase 3 — Engineering, Security, Customer & Operational Specialists · **Status:** Initialized Starter Scaffold
+**Roadmap Stage:** Phase 3 — Engineering, Security, Customer & Operational Specialists · **Status:** MVP Workbench Released (`v1.0.0`)
 
-## Planned Core Capabilities
+## Core Capabilities
 
-- **Slow-Query & Index Tuning:** EXPLAIN ANALYZE and pg_stat_statements profiling with non-destructive index recommendations.
-- **Schema Migration Risk Checks:** Static DDL linting for lock-heavy alters, missing CONCURRENTLY clauses, and breaking drops.
-- **Lock & Connection Diagnostics:** Blocking-tree inspection, idle-in-transaction alerts, and connection-pool saturation analysis.
-- **Replication, Backup & Bloat Forecasting:** WAL lag monitoring, restore-drill verification, and table or index bloat growth projections.
+- **Slow-Query & Index Tuning (`/api/v1/query-tuning`):** Profiles `pg_stat_statements` and `EXPLAIN ANALYZE` plans to generate non-destructive `CREATE INDEX CONCURRENTLY` recommendations with estimated speedup and acceptance workflow.
+- **Static DDL Migration Linter (`/api/v1/migrations`):** Detects missing `CONCURRENTLY`, `DROP` hazards, `ADD COLUMN ... NOT NULL` table rewrites, and `ALTER COLUMN TYPE` locks, generating expand-contract rewrites.
+- **Lock & Connection Diagnostics (`/api/v1/diagnostics`):** Surfaces blocking trees, idle-in-transaction holders, and connection-pool saturation alerts.
+- **Replication, Bloat & HITL Gate (`/api/v1/reliability`):** Tracks WAL lag, restore drills, and table bloat projections, enforcing an explicit HTTP `409 Conflict` Human-in-the-Loop (HITL) approval gate before executing mutating maintenance commands (`pg_terminate_backend`, `REINDEX CONCURRENTLY`).
+- **Cryptographic Audit Trail & Local-First Privacy (`/api/v1/audit`):** SHA-256 hash-chained audit ledger with chain verification plus deterministic DSN/PII scrubbing (`redact_pii`) prior to cloud fallback.
 
 ## Architecture & Engineering Standards
 
-- **Backend (`backend/`):** Python 3.12+, FastAPI, Pydantic v2, typed settings with production fail-fast validation, pure ASGI security-header middleware, and versioned `/api/v1/health` probes.
-- **Frontend (`frontend/`):** React 18, TypeScript, Vite, Tailwind CSS, and Vitest + Testing Library unit tests served behind unprivileged Nginx in production.
-- **Privacy & AI Guardrails:** Offline deterministic `mock` mode for CI/dev, local-first open-weights Ollama support, and cloud PII-redaction switches enabled by default.
-- **Containers & CI (`.github/workflows/ci.yml`):** Multi-stage Dockerfiles, PostgreSQL (`pgvector`) + Redis Compose topology, Ruff + Mypy + Pytest checks, TypeScript + Vitest + Vite build, `npm audit`, and Trivy filesystem scanning.
+- **Backend (`backend/`):** Python 3.12+, FastAPI, SQLAlchemy async ORM (`aiosqlite` / PostgreSQL), Pydantic v2, security-header middleware, and versioned `/api/v1/*` endpoints.
+- **Frontend (`frontend/`):** React 18, TypeScript, Vite, Tailwind CSS multi-tab operational workbench with Vitest + Testing Library unit tests.
+- **Privacy & AI Guardrails:** Offline deterministic `mock` mode, local-first Ollama support, and cloud Gemini fallback with PII/DSN redaction enabled by default.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the domain module plan.
 
