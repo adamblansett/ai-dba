@@ -25,6 +25,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite+aiosqlite:///./ai_dba.db"
     auto_seed_demo_data: bool = True
+    static_dir: str = ""
 
     llm_default_provider: Literal["mock", "ollama", "gemini"] = "mock"
     llm_fallback_providers: str = "ollama,gemini,mock"

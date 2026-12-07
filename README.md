@@ -2,7 +2,8 @@
 
 > Open-source, self-hosted AI database administration platform for slow-query and index tuning, schema migration risk checks, lock and connection diagnostics, replication and backup verification, and storage bloat forecasting.
 
-**Roadmap Stage:** Phase 3 — Engineering, Security, Customer & Operational Specialists · **Status:** MVP Workbench Released (`v1.0.0`)
+**Roadmap Stage:** Phase 3 — Engineering, Security, Customer & Operational Specialists · **Status:** MVP Workbench Released (`v1.1.0`)
+**Live Interactive Demo:** [https://ai-dba-demo-1005743011736.us-central1.run.app](https://ai-dba-demo-1005743011736.us-central1.run.app) *(seeded PostgreSQL tuning, DDL linting, and HTTP 409 HITL demo in offline `mock` mode)*
 
 ## Core Capabilities
 
