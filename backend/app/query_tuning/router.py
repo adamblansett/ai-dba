@@ -10,9 +10,39 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import record_audit_event
 from app.core.database import get_db
 from app.core.llm import LLMRequest, LLMRouter
+from app.query_tuning.connector import (
+    PgStatEntry,
+    import_pg_stat_statements,
+    probe_read_only_pg_stat_statements,
+)
 from app.query_tuning.models import SlowQueryRecord
 
 router = APIRouter(prefix="/query-tuning", tags=["query-tuning"])
+
+
+class PgStatImportIn(BaseModel):
+    entries: list[PgStatEntry] = Field(..., min_length=1, max_length=100)
+
+
+class PgStatImportOut(BaseModel):
+    imported: int
+    skipped_duplicates: int
+    records: list["SlowQueryOut"]
+
+
+class PgStatProbeIn(BaseModel):
+    dsn: str = Field(default="postgresql://readonly@localhost:5432/app", min_length=5)
+    min_mean_ms: float = Field(default=100.0, gt=0)
+    limit: int = Field(default=10, ge=1, le=50)
+    dry_run: bool = True
+    query_sql: str | None = None
+
+
+class PgStatProbeOut(BaseModel):
+    mode: str
+    imported: int
+    skipped_duplicates: int
+    records: list["SlowQueryOut"]
 
 
 class QueryAnalyzeIn(BaseModel):
@@ -148,3 +178,52 @@ async def accept_recommendation(
     await db.commit()
     await db.refresh(row)
     return SlowQueryOut.model_validate(row)
+
+
+@router.post(
+    "/pg-stat-statements/import",
+    response_model=PgStatImportOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def import_pg_stat_batch(
+    payload: PgStatImportIn, db: AsyncSession = Depends(get_db)
+) -> PgStatImportOut:
+    """Import pg_stat_statements rows, deduplicate fingerprints, and suggest CONCURRENT indexes."""
+    imported, skipped = await import_pg_stat_statements(
+        db, payload.entries, _infer_index_recommendation
+    )
+    return PgStatImportOut(
+        imported=len(imported),
+        skipped_duplicates=skipped,
+        records=[SlowQueryOut.model_validate(r) for r in imported],
+    )
+
+
+@router.post("/pg-stat-statements/probe", response_model=PgStatProbeOut)
+async def run_pg_stat_probe(
+    payload: PgStatProbeIn, db: AsyncSession = Depends(get_db)
+) -> PgStatProbeOut:
+    """Execute a read-only guarded pg_stat_statements probe (supports dry-run mode)."""
+    try:
+        mode, entries = probe_read_only_pg_stat_statements(
+            dsn=payload.dsn,
+            min_mean_ms=payload.min_mean_ms,
+            limit=payload.limit,
+            dry_run=payload.dry_run,
+            query_sql=payload.query_sql,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    imported, skipped = await import_pg_stat_statements(
+        db,
+        entries,
+        _infer_index_recommendation,
+        actor="ai-dba-pgstat-probe",
+    )
+    return PgStatProbeOut(
+        mode=mode,
+        imported=len(imported),
+        skipped_duplicates=skipped,
+        records=[SlowQueryOut.model_validate(r) for r in imported],
+    )

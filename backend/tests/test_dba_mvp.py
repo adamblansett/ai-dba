@@ -104,3 +104,52 @@ def test_dba_pii_and_dsn_redaction() -> None:
     assert "[REDACTED_DSN]" in res.redacted_text
     assert "[REDACTED_EMAIL]" in res.redacted_text
     assert "[REDACTED_SSN]" in res.redacted_text
+
+
+async def test_dba_v11_pg_stat_import_dedup_and_readonly_probe(tmp_path: Path) -> None:
+    async with _client(tmp_path) as client:
+        entries = [
+            {
+                "query": (
+                    "SELECT id FROM subscriptions WHERE customer_id = $1 AND active = true;"
+                ),
+                "table_name": "subscriptions",
+                "mean_exec_ms": 385.2,
+                "calls": 420,
+            }
+        ]
+        first = await client.post(
+            "/api/v1/query-tuning/pg-stat-statements/import",
+            json={"entries": entries},
+        )
+        assert first.status_code == 201
+        assert first.json()["imported"] == 1
+        assert first.json()["skipped_duplicates"] == 0
+        assert "CREATE INDEX CONCURRENTLY" in first.json()["records"][0]["recommended_index_sql"]
+
+        dup = await client.post(
+            "/api/v1/query-tuning/pg-stat-statements/import",
+            json={"entries": entries},
+        )
+        assert dup.status_code == 201
+        assert dup.json()["imported"] == 0
+        assert dup.json()["skipped_duplicates"] == 1
+
+        unsafe = await client.post(
+            "/api/v1/query-tuning/pg-stat-statements/probe",
+            json={
+                "dsn": "postgresql://readonly@localhost:5432/app",
+                "dry_run": True,
+                "query_sql": "DROP TABLE invoices;",
+            },
+        )
+        assert unsafe.status_code == 400
+        assert "Only SELECT" in unsafe.json()["detail"]
+
+        probe = await client.post(
+            "/api/v1/query-tuning/pg-stat-statements/probe",
+            json={"dsn": "postgresql://readonly@localhost:5432/app", "dry_run": True},
+        )
+        assert probe.status_code == 200
+        assert probe.json()["mode"] == "dry_run"
+        assert probe.json()["imported"] == 2
