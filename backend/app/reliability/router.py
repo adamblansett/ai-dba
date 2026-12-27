@@ -7,6 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
 from app.core.database import get_db
+from app.core.telemetry import (
+    record_hitl_approval,
+    record_hitl_blocked,
+    record_hitl_execution,
+)
 from app.reliability.models import BackupDrill, MaintenanceAction
 
 router = APIRouter(prefix="/reliability", tags=["reliability"])
@@ -94,6 +99,7 @@ async def approve_maintenance_action(
     )
     await db.commit()
     await db.refresh(action)
+    record_hitl_approval(action.action_type)
     return MaintenanceActionOut.model_validate(action)
 
 
@@ -109,6 +115,7 @@ async def execute_maintenance_action(
     if action is None:
         raise HTTPException(status_code=404, detail="Maintenance action not found")
     if action.status != "approved" or not action.approved_by:
+        record_hitl_blocked(action.action_type)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
@@ -128,4 +135,5 @@ async def execute_maintenance_action(
     )
     await db.commit()
     await db.refresh(action)
+    record_hitl_execution(action.action_type)
     return MaintenanceActionOut.model_validate(action)
