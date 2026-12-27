@@ -2,17 +2,24 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.router import api_v1_router
 from app.core.config import Settings, get_settings, validate_production_security
-from app.core.database import create_engine_and_sessionmaker, init_db
+from app.core.database import create_engine_and_sessionmaker, get_db, init_db
 from app.core.llm import LLMRouter
-from app.core.middleware import SecurityHeadersMiddleware
+from app.core.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
 from app.core.seed import seed_demo_data
+from app.core.telemetry import (
+    PROMETHEUS_CONTENT_TYPE,
+    RequestTelemetryMiddleware,
+    refresh_live_metrics,
+    render_prometheus_metrics,
+)
 
 
 def create_app(settings_override: Settings | None = None) -> FastAPI:
@@ -35,7 +42,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     application = FastAPI(
         title=cfg.app_name,
-        version="1.0.0",
+        version="1.2.0",
         description=(
             "Open-source, self-hosted AI database administration platform for slow-query and "
             "index tuning, schema migration risk checks, lock and connection diagnostics, "
@@ -55,8 +62,19 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    application.add_middleware(RateLimitMiddleware, settings=cfg)
     application.add_middleware(SecurityHeadersMiddleware, settings=cfg)
+    application.add_middleware(RequestTelemetryMiddleware)
     application.include_router(api_v1_router, prefix=cfg.api_v1_prefix)
+
+    @application.get("/metrics", include_in_schema=False)
+    async def prometheus_metrics(db: AsyncSession = Depends(get_db)) -> Response:
+        """Expose rate-limit-exempt Prometheus 0.0.4 telemetry and live audit-chain health."""
+        await refresh_live_metrics(db)
+        return Response(
+            content=render_prometheus_metrics(),
+            media_type=PROMETHEUS_CONTENT_TYPE,
+        )
 
     if cfg.static_dir:
         static_root = Path(cfg.static_dir).resolve()

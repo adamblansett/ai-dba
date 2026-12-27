@@ -7,6 +7,7 @@ from app.diagnostics.router import router as diagnostics_router
 from app.migrations.router import router as migrations_router
 from app.query_tuning.router import router as query_tuning_router
 from app.reliability.router import router as reliability_router
+from app.workers.router import router as workers_router
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(health_router)
@@ -16,3 +17,4 @@ api_v1_router.include_router(migrations_router)
 api_v1_router.include_router(diagnostics_router)
 api_v1_router.include_router(reliability_router)
 api_v1_router.include_router(audit_router)
+api_v1_router.include_router(workers_router)
